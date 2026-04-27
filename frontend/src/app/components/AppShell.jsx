@@ -74,7 +74,7 @@ function AppShell() {
             {primaryRole.charAt(0).toUpperCase() + primaryRole.slice(1)} Dashboard
           </h2>
           <div className="flex items-center gap-4">
-            <span className="inline-flex items-center rounded-full bg-green-50 px-2py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">
+            <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">
               System Online
             </span>
           </div>

@@ -1,4 +1,5 @@
 import InstructorDashboardPage from "../../features/instructor/InstructorDashboardPage";
+import InstructorSessionsPage from "../../features/instructor/InstructorSessionsPage";
 import RolePlaceholderPage from "../pages/RolePlaceholderPage";
 
 export const instructorRoutes = [
@@ -18,7 +19,7 @@ export const instructorRoutes = [
     path: "/instructor/sessions",
     label: "Sessions",
     showInNav: true,
-    element: <RolePlaceholderPage title="Sessions" subtitle="Open and close attendance sessions." />,
+    element: <InstructorSessionsPage />,
   },
   {
     path: "/instructor/attendance",

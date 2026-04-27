@@ -1,4 +1,5 @@
 import StudentDashboardPage from "../../features/student/StudentDashboardPage";
+import StudentCheckInPage from "../../features/student/StudentCheckInPage";
 import RolePlaceholderPage from "../pages/RolePlaceholderPage";
 
 export const studentRoutes = [
@@ -12,7 +13,7 @@ export const studentRoutes = [
     path: "/student/check-in",
     label: "Check-In",
     showInNav: true,
-    element: <RolePlaceholderPage title="Check-In" subtitle="Submit QR-based attendance in active windows." />,
+    element: <StudentCheckInPage />,
   },
   {
     path: "/student/history",
