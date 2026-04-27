@@ -1,0 +1,68 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100vh;
+  margin: 0;
+}
+
+body {
+  @apply font-body text-lumina-ink bg-[#f4f7f9];
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@layer components {
+  .panel {
+    @apply rounded-xl border border-lumina-line/40 bg-white shadow-sm transition-all;
+  }
+
+  .panel-header {
+    @apply border-b border-lumina-line/40 px-6 py-5;
+  }
+
+  .panel-body {
+    @apply p-6;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center rounded-md px-4 py-2 text-[13px] font-semibold transition-all duration-200 outline-none focus:ring-2 focus:ring-offset-2;
+  }
+
+  .btn-primary {
+    @apply btn bg-lumina-deep text-white hover:bg-lumina-ink focus:ring-lumina-deep/50 shadow-sm shadow-lumina-ink/10;
+  }
+
+  .btn-secondary {
+    @apply btn border border-gray-200 bg-white text-lumina-deep hover:bg-gray-50 focus:ring-gray-200 shadow-sm;
+  }
+
+  .input {
+    @apply w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-[14px] text-lumina-ink outline-none transition-all placeholder:text-gray-400 focus:border-lumina-glow focus:ring-4 focus:ring-lumina-glow/10;
+  }
+
+  .label {
+    @apply mb-1.5 block text-[13px] font-medium text-gray-700;
+  }
+
+  .chip {
+    @apply inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset;
+  }
+
+  .table-th {
+    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500 bg-gray-50/50 border-b border-gray-200;
+  }
+
+  .table-td {
+    @apply px-4 py-3 whitespace-nowrap text-sm text-gray-600 border-b border-gray-100;
+  }
+}
