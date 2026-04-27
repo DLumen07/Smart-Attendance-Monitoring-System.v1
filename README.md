@@ -120,6 +120,7 @@ See detailed phase output in:
 - Implemented session auto-close behavior and deterministic late/absent classification at close time.
 - Validated the full Phase 4 flow through live local smoke tests (health, login, open session, QR check-in, remote checks, prompt response, close, summary).
 - Wired frontend live pages to Phase 4 APIs for instructor session operations and student check-in/remote verification flows.
+- Wired Admin dashboard KPIs and attendance table to live backend reports endpoints with date-range filtering and export actions.
 
 See detailed phase output in:
 - `database/migrations/003_add_phase4_hybrid_attendance.sql`
@@ -131,8 +132,11 @@ See detailed phase output in:
 - `backend/src/Support/AuthService.php`
 - `backend/src/Modules/Attendance/AttendanceService.php`
 - `frontend/src/features/shared/services/attendanceService.js`
+- `frontend/src/features/shared/services/reportsService.js`
+- `backend/src/Modules/Reports/ReportsService.php`
 - `frontend/src/features/instructor/InstructorSessionsPage.jsx`
 - `frontend/src/features/student/StudentCheckInPage.jsx`
+- `frontend/src/features/admin/AdminDashboardPage.jsx`
 - `frontend/src/app/routes/instructorRoutes.jsx`
 - `frontend/src/app/routes/studentRoutes.jsx`
 

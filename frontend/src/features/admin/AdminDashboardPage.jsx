@@ -1,49 +1,215 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import AttendanceTable from "../shared/components/AttendanceTable";
 import DateRangeFilter from "../shared/components/DateRangeFilter";
 import ExportControls from "../shared/components/ExportControls";
 import KpiCard from "../shared/components/KpiCard";
+import { getAttendanceReport, getReportsOverview } from "../shared/services/reportsService";
 
-const mockRows = [
-  {
-    id: 1,
-    student: "Sam Student",
-    className: "BSCS 2026-1A",
-    checkedInAt: "2026-04-27 09:02",
-    method: "qr",
-    status: "present",
-  },
-  {
-    id: 2,
-    student: "Nina Cruz",
-    className: "BSCS 2026-1A",
-    checkedInAt: "2026-04-27 09:11",
-    method: "manual",
-    status: "late",
-  },
-];
+function normalizeError(error, fallback) {
+  if (error?.code) {
+    return `${fallback} (${error.code})`;
+  }
+
+  return error?.message || fallback;
+}
+
+function formatDateInput(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function formatTableDate(value) {
+  if (!value || value === "-") {
+    return "-";
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
+
+  return date.toLocaleString();
+}
+
+function escapeCsv(value) {
+  const text = String(value ?? "");
+  const escaped = text.replace(/"/g, '""');
+  return `"${escaped}"`;
+}
+
+function downloadBlobFile(content, fileName, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+function toCsv(rows) {
+  const header = ["Student", "Class", "Checked In", "Method", "Status"];
+  const lines = rows.map((row) => [
+    escapeCsv(row.student),
+    escapeCsv(row.className),
+    escapeCsv(row.checkedInAt),
+    escapeCsv(row.method),
+    escapeCsv(row.status),
+  ]);
+
+  return [header.map(escapeCsv).join(","), ...lines.map((line) => line.join(","))].join("\n");
+}
+
+function toSpreadsheetTsv(rows) {
+  const header = ["Student", "Class", "Checked In", "Method", "Status"].join("\t");
+  const lines = rows.map((row) =>
+    [row.student, row.className, row.checkedInAt, row.method, row.status]
+      .map((value) => String(value ?? "").replace(/\t/g, " "))
+      .join("\t")
+  );
+
+  return [header, ...lines].join("\n");
+}
 
 function AdminDashboardPage() {
-  const [filters, setFilters] = useState({ fromDate: "2026-04-20", toDate: "2026-04-27" });
+  const [filters, setFilters] = useState(() => {
+    const endDate = new Date();
+    const startDate = new Date();
+    startDate.setDate(endDate.getDate() - 7);
+
+    return {
+      fromDate: formatDateInput(startDate),
+      toDate: formatDateInput(endDate),
+    };
+  });
+
+  const [overview, setOverview] = useState({
+    registeredUsers: 0,
+    activeClasses: 0,
+    attendanceRatePercent: 0,
+    openSessions: 0,
+  });
+  const [rows, setRows] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [infoMessage, setInfoMessage] = useState("");
 
   const onFilterChange = (field, value) => {
     setFilters((current) => ({ ...current, [field]: value }));
   };
 
+  const loadDashboardData = useCallback(async () => {
+    setErrorMessage("");
+    setInfoMessage("");
+    setIsLoading(true);
+
+    try {
+      const [overviewResult, attendanceResult] = await Promise.all([
+        getReportsOverview({
+          startDate: filters.fromDate,
+          endDate: filters.toDate,
+        }),
+        getAttendanceReport({
+          startDate: filters.fromDate,
+          endDate: filters.toDate,
+        }),
+      ]);
+
+      setOverview({
+        registeredUsers: overviewResult?.registeredUsers ?? 0,
+        activeClasses: overviewResult?.activeClasses ?? 0,
+        attendanceRatePercent: overviewResult?.attendanceRatePercent ?? 0,
+        openSessions: overviewResult?.openSessions ?? 0,
+      });
+
+      const nextRows = (attendanceResult?.items || []).map((item) => ({
+        id: item.id,
+        student: item.student,
+        className: item.className,
+        checkedInAt: formatTableDate(item.checkedInAt),
+        method: item.method,
+        status: item.status,
+      }));
+
+      setRows(nextRows);
+    } catch (error) {
+      setErrorMessage(normalizeError(error, "Unable to load report data"));
+      setOverview({
+        registeredUsers: 0,
+        activeClasses: 0,
+        attendanceRatePercent: 0,
+        openSessions: 0,
+      });
+      setRows([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [filters.fromDate, filters.toDate]);
+
+  useEffect(() => {
+    void loadDashboardData();
+  }, [loadDashboardData]);
+
+  const attendanceRateLabel = useMemo(
+    () => `${overview.attendanceRatePercent}%`,
+    [overview.attendanceRatePercent]
+  );
+
+  const onExportCsv = () => {
+    if (rows.length === 0) {
+      setInfoMessage("No attendance rows available for CSV export.");
+      return;
+    }
+
+    const csv = toCsv(rows);
+    downloadBlobFile(csv, `attendance-report-${filters.fromDate}-to-${filters.toDate}.csv`, "text/csv;charset=utf-8");
+    setInfoMessage("CSV export generated.");
+  };
+
+  const onExportXlsx = () => {
+    if (rows.length === 0) {
+      setInfoMessage("No attendance rows available for spreadsheet export.");
+      return;
+    }
+
+    const tsv = toSpreadsheetTsv(rows);
+    downloadBlobFile(tsv, `attendance-report-${filters.fromDate}-to-${filters.toDate}.xls`, "application/vnd.ms-excel");
+    setInfoMessage("Spreadsheet export generated.");
+  };
+
   return (
     <section className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Registered Users" value="132" detail="Across all roles" />
-        <KpiCard label="Active Classes" value="18" detail="Current term" />
-        <KpiCard label="Daily Attendance" value="91%" detail="Campus aggregate" tone="good" />
-        <KpiCard label="Open Sessions" value="3" detail="Live right now" tone="warn" />
+        <KpiCard label="Registered Users" value={overview.registeredUsers} detail="Across all roles" />
+        <KpiCard label="Active Classes" value={overview.activeClasses} detail="Current term" />
+        <KpiCard label="Attendance Rate" value={attendanceRateLabel} detail="Filtered range" tone="good" />
+        <KpiCard label="Open Sessions" value={overview.openSessions} detail="Live right now" tone="warn" />
       </div>
+
+      {isLoading ? (
+        <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700">
+          Loading dashboard data...
+        </p>
+      ) : null}
+
+      {errorMessage ? (
+        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {errorMessage}
+        </p>
+      ) : null}
+
+      {infoMessage ? (
+        <p className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+          {infoMessage}
+        </p>
+      ) : null}
 
       <DateRangeFilter
         fromDate={filters.fromDate}
         toDate={filters.toDate}
         onChange={onFilterChange}
-        onApply={() => window.alert("Phase 3 scaffold: connect this to reports API in Phase 4.")}
+        onApply={() => {
+          void loadDashboardData();
+        }}
       />
 
       <section className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
@@ -60,12 +226,12 @@ function AdminDashboardPage() {
             </p>
           </div>
           <ExportControls
-            onExportCsv={() => window.alert("CSV export will be wired to /reports/attendance/export")}
-            onExportXlsx={() => window.alert("Excel export will be wired to /reports/attendance/export")}
+            onExportCsv={onExportCsv}
+            onExportXlsx={onExportXlsx}
           />
         </header>
         <div className="p-0">
-          <AttendanceTable rows={mockRows} />
+          <AttendanceTable rows={rows} />
         </div>
       </section>
     </section>

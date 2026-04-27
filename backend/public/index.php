@@ -8,6 +8,7 @@ require_once __DIR__ . '/../src/Support/Request.php';
 require_once __DIR__ . '/../src/Support/Database.php';
 require_once __DIR__ . '/../src/Support/AuthService.php';
 require_once __DIR__ . '/../src/Modules/Attendance/AttendanceService.php';
+require_once __DIR__ . '/../src/Modules/Reports/ReportsService.php';
 
 /** @var array<string, mixed> $appConfig */
 $appConfig = require __DIR__ . '/../config/app.php';
@@ -62,6 +63,7 @@ try {
     $pdo = Database::connect($databaseConfig);
     $authService = new AuthService($pdo, $appConfig);
     $attendanceService = new AttendanceService($pdo, $appConfig);
+    $reportsService = new ReportsService($pdo);
     $attendanceService->autoCloseExpiredSessions();
 
     $apiPrefix = (string) ($appConfig['api_prefix'] ?? '/api/v1');
@@ -138,6 +140,38 @@ try {
         $user = $authService->requireRole($request, ['student']);
         $result = $attendanceService->respondPrompt((int) $user['userId'], (int) $matches[1], (string) $matches[2], $request->jsonBody());
         ApiResponder::success(200, 'Prompt response recorded', $result);
+    }
+
+    if ($request->method === 'GET' && $request->path === $apiPrefix . '/reports/overview') {
+        $user = $authService->requireRole($request, ['admin', 'instructor']);
+        $result = $reportsService->getOverview(
+            $request->query('startDate'),
+            $request->query('endDate'),
+            $user
+        );
+        ApiResponder::success(200, 'Request completed', $result);
+    }
+
+    if ($request->method === 'GET' && $request->path === $apiPrefix . '/reports/attendance') {
+        $user = $authService->requireRole($request, ['admin', 'instructor']);
+        $classIdRaw = $request->query('classId');
+        $classId = null;
+        if ($classIdRaw !== null && $classIdRaw !== '') {
+            $classId = (int) $classIdRaw;
+            if ($classId <= 0) {
+                throw new ApiException(422, 'Validation failed', 'VALIDATION_ERROR', [
+                    'classId' => ['classId must be a positive integer.'],
+                ]);
+            }
+        }
+
+        $result = $reportsService->getAttendanceReport(
+            $request->query('startDate'),
+            $request->query('endDate'),
+            $classId,
+            $user
+        );
+        ApiResponder::success(200, 'Request completed', $result);
     }
 
     ApiResponder::error(404, 'Route not found', 'ROUTE_NOT_FOUND');

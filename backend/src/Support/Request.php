@@ -16,12 +16,19 @@ final class Request
     /** @var array<string, mixed>|null */
     private ?array $jsonBody = null;
 
-    private function __construct(string $method, string $path, array $headers, string $rawBody)
+    /** @var array<string, string> */
+    private array $queryParams;
+
+    /**
+     * @param array<string, string> $queryParams
+     */
+    private function __construct(string $method, string $path, array $headers, string $rawBody, array $queryParams)
     {
         $this->method = strtoupper($method);
         $this->path = $path;
         $this->headers = $headers;
         $this->rawBody = $rawBody;
+        $this->queryParams = $queryParams;
     }
 
     public static function fromGlobals(): self
@@ -60,7 +67,23 @@ final class Request
 
         $rawBody = file_get_contents('php://input') ?: '';
 
-        return new self($method, $path, $headers, $rawBody);
+        $queryParams = [];
+        $queryString = parse_url($requestUri, PHP_URL_QUERY);
+        if (is_string($queryString) && $queryString !== '') {
+            $parsed = [];
+            parse_str($queryString, $parsed);
+            foreach ($parsed as $key => $value) {
+                if (!is_string($key)) {
+                    continue;
+                }
+
+                if (is_scalar($value)) {
+                    $queryParams[$key] = (string) $value;
+                }
+            }
+        }
+
+        return new self($method, $path, $headers, $rawBody, $queryParams);
     }
 
     /**
@@ -100,5 +123,22 @@ final class Request
         }
 
         return trim($matches[1]);
+    }
+
+    public function query(string $key, ?string $default = null): ?string
+    {
+        if (!array_key_exists($key, $this->queryParams)) {
+            return $default;
+        }
+
+        return $this->queryParams[$key];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function queryParams(): array
+    {
+        return $this->queryParams;
     }
 }
