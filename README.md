@@ -57,7 +57,7 @@ SAMS/
 | Phase 1 | Target architecture and domain design | Completed | 2026-04-27 |
 | Phase 2 | Data and API blueprint | Completed | 2026-04-27 |
 | Phase 3 | Frontend architecture plan | Completed | 2026-04-27 |
-| Phase 4 | Backend architecture plan | Pending | - |
+| Phase 4 | Backend implementation and hybrid attendance APIs | Completed | 2026-04-27 |
 | Phase 5 | Security, quality, and verification | Pending | - |
 | Phase 6 | Delivery sequencing and milestones | Pending | - |
 | Phase 7 | Scope boundaries and deferred items | Pending | - |
@@ -110,6 +110,26 @@ See detailed phase output in:
 - `frontend/src/features/instructor/InstructorDashboardPage.jsx`
 - `frontend/src/features/student/StudentDashboardPage.jsx`
 
+## Phase 4 Completion Summary
+
+- Implemented backend API runtime bootstrap with routing, CORS handling, request parsing, and standardized API response envelopes.
+- Implemented token-based authentication service (`/auth/login`, `/auth/me`) with role enforcement for instructor and student endpoints.
+- Added Phase 4 hybrid attendance database migration for session policy snapshots, remote presence tracking, prompts, and verification events.
+- Implemented instructor attendance endpoints for session creation, dynamic QR retrieval, session close, attendance summary, and verification-event monitoring.
+- Implemented student endpoints for QR check-in, remote join, heartbeat tracking, and prompt response verification.
+- Implemented session auto-close behavior and deterministic late/absent classification at close time.
+- Validated the full Phase 4 flow through live local smoke tests (health, login, open session, QR check-in, remote checks, prompt response, close, summary).
+
+See detailed phase output in:
+- `database/migrations/003_add_phase4_hybrid_attendance.sql`
+- `backend/public/index.php`
+- `backend/src/Support/ApiException.php`
+- `backend/src/Support/ApiResponder.php`
+- `backend/src/Support/Request.php`
+- `backend/src/Support/Database.php`
+- `backend/src/Support/AuthService.php`
+- `backend/src/Modules/Attendance/AttendanceService.php`
+
 ## Quick Start (Phase 2 Blueprint)
 
 1. Start Apache and MySQL in XAMPP.
@@ -119,6 +139,7 @@ See detailed phase output in:
 ```bash
 mysql -u root sams < database/migrations/001_create_core_schema.sql
 mysql -u root sams < database/migrations/002_add_reporting_indexes.sql
+mysql -u root sams < database/migrations/003_add_phase4_hybrid_attendance.sql
 ```
 
 1. Apply baseline seed:
