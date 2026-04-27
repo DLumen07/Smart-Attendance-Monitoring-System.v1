@@ -123,3 +123,60 @@
 - Freeze API version prefix to `/api/v1`.
 - Build SQL schema around `attendance_sessions` and `attendance_records` as core transaction entities.
 - Add report-oriented indexes after constraints are finalized.
+
+## 11. Proposed Approach: Hybrid QR Code Attendance with Remote Verification (Planned)
+
+### Objective
+
+Implement a hybrid attendance strategy that keeps in-person check-in fast while improving trust and participation validation for remote classes.
+
+### Instructor Workflow (One-Step Start)
+
+1. Instructor clicks `Start Class`.
+1. System creates a unique active attendance session and starts the attendance window (default: 5 minutes, configurable).
+1. System generates a time-sensitive QR token/payload for the session and displays it in the instructor dashboard.
+1. Session transitions automatically after timeout to support status classification (`present`, `late`, `absent`).
+
+### Face-to-Face Verification Path
+
+1. Student scans the active QR code using mobile device.
+1. Student submits check-in token to the API.
+1. System validates:
+  - authenticated identity,
+  - class enrollment,
+  - active session window,
+  - duplicate prevention,
+  - optional location/network policy checks.
+1. To reduce proxy check-in risk, QR payloads should rotate periodically during active session.
+1. Optional hardening controls for on-site validation:
+  - same Wi-Fi/BSSID policy,
+  - coarse geofence proximity check,
+  - device binding/rate-limit controls.
+
+### Remote Verification Path
+
+1. Student joins using secure session link or session code.
+1. Check-in is accepted only after remote verification conditions are met (policy configurable per class/session), such as:
+  - minimum connected duration,
+  - prompt/challenge response,
+  - periodic presence confirmation checks.
+1. Verification events are logged for audit and instructor review.
+
+### Attendance Window and Live Monitoring
+
+1. Attendance window closes automatically at configured end time.
+1. System classifies records and applies policy thresholds for `late` and `absent` states.
+1. Instructor dashboard shows real-time counters and list state updates for `present`, `late`, and `absent`.
+
+### Delivery Plan (Incremental)
+
+1. MVP: one-step `Start Class`, static session QR, server-side session/enrollment/duplicate validation, auto-close window.
+1. Phase 2 hardening: rotating QR tokens + anti-replay + rate limits.
+1. Phase 3 remote assurance: minimum session dwell + interactive prompt checks.
+1. Phase 4 contextual controls: network/geofence checks with privacy-compliant configuration and fallback logic.
+
+### Feasibility Notes
+
+- This approach is feasible in the current SAMS architecture and can be implemented incrementally without breaking existing role-based flow.
+- Network/geofence checks should be treated as policy options (not mandatory globally) due to device permissions, VPN/proxy behavior, and privacy/legal constraints.
+- Remote verification should prioritize low-friction checks first, then add stricter controls per institution policy.

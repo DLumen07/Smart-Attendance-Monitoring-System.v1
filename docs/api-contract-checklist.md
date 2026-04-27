@@ -90,4 +90,25 @@ This checklist tracks API contract design completeness. Endpoint implementation 
 - [x] Block duplicate student check-in per session
 - [x] Require active session window for check-in
 
+## 11. Hybrid Attendance Verification (Phase 4 Execution Checklist)
+
+### Endpoint tasks
+
+- [ ] Extend `POST /instructor/classes/{classId}/sessions` with attendance mode and verification policy fields
+- [ ] Add `GET /instructor/sessions/{sessionId}/qr/current` for rotating QR retrieval
+- [ ] Extend `POST /student/check-in` with check-in mode and verification context
+- [ ] Add `POST /student/remote-sessions/{sessionId}/join`
+- [ ] Add `POST /student/remote-sessions/{sessionId}/heartbeat`
+- [ ] Add `POST /student/remote-sessions/{sessionId}/prompts/{promptId}/response`
+- [ ] Add `GET /instructor/sessions/{sessionId}/verification-events`
+
+### Acceptance criteria
+
+- [ ] Expired or replayed QR token returns `409 QR_TOKEN_EXPIRED`
+- [ ] On-site network/proximity policy mismatch returns `403 NETWORK_POLICY_FAILED`
+- [ ] Remote participation failure returns `403 PRESENCE_VERIFICATION_FAILED`
+- [ ] Prompt timeout returns `409 PROMPT_EXPIRED`
+- [ ] Session auto-close enforces late/absent classification by configured thresholds
+- [ ] Verification events are append-only and visible to instructor in near real time
+
 Reference: see `docs/api-spec.md` for endpoint catalog and request/response details.

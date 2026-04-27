@@ -55,6 +55,10 @@
 | `DUPLICATE_CHECKIN` | 409 | Student already has attendance for session |
 | `SESSION_NOT_ACTIVE` | 409 | Session is closed or outside check-in window |
 | `NOT_ENROLLED` | 403 | Student is not enrolled in class |
+| `QR_TOKEN_EXPIRED` | 409 | QR token is stale or no longer valid |
+| `NETWORK_POLICY_FAILED` | 403 | On-site network/proximity policy failed |
+| `PRESENCE_VERIFICATION_FAILED` | 403 | Remote participation verification failed |
+| `PROMPT_EXPIRED` | 409 | Remote verification prompt response timed out |
 | `CONFLICT` | 409 | Generic conflicting state |
 | `INTERNAL_ERROR` | 500 | Unexpected server-side failure |
 
@@ -124,8 +128,10 @@ Response data:
 | GET | `/instructor/classes` | Instructor | Assigned classes |
 | GET | `/instructor/classes/{classId}/sessions` | Instructor | Attendance sessions by class |
 | POST | `/instructor/classes/{classId}/sessions` | Instructor | Open attendance session |
+| GET | `/instructor/sessions/{sessionId}/qr/current` | Instructor | Get currently valid QR payload |
 | POST | `/instructor/sessions/{sessionId}/close` | Instructor | Close session |
 | GET | `/instructor/sessions/{sessionId}/attendance` | Instructor | Live/session attendance list |
+| GET | `/instructor/sessions/{sessionId}/verification-events` | Instructor | Remote/onsite verification event log |
 | POST | `/instructor/sessions/{sessionId}/attendance/manual` | Instructor | Manual mark or override with reason |
 | POST | `/instructor/sessions/{sessionId}/corrections` | Instructor | Submit correction request |
 
@@ -136,10 +142,23 @@ Request:
 ```json
 {
   "scheduleId": 1,
+  "attendanceMode": "hybrid",
   "opensAt": "2026-07-12T01:00:00Z",
   "closesAt": "2026-07-12T01:20:00Z",
+  "attendanceWindowMinutes": 5,
+  "qrRotateSeconds": 30,
   "graceMinutes": 10,
-  "lateThresholdMinutes": 20
+  "lateThresholdMinutes": 20,
+  "remoteVerificationPolicy": {
+    "minConnectedSeconds": 180,
+    "promptIntervalSeconds": 120,
+    "maxMissedPrompts": 1
+  },
+  "onsiteVerificationPolicy": {
+    "enforceNetworkMatch": true,
+    "enforceGeofence": false,
+    "geofenceRadiusMeters": null
+  }
 }
 ```
 
@@ -149,10 +168,27 @@ Response data:
 {
   "sessionId": 18,
   "sessionCode": "6d14501b-5eaf-455f-b3e6-431d58f6608c",
+  "attendanceMode": "hybrid",
   "status": "open",
   "opensAt": "2026-07-12T01:00:00Z",
   "closesAt": "2026-07-12T01:20:00Z",
-  "qrPayload": "opaque-token-or-url"
+  "attendanceWindowMinutes": 5,
+  "qrRotateSeconds": 30,
+  "qrPayload": "opaque-token-or-url",
+  "remoteJoinUrl": "https://sams.local/remote-join/6d14501b-5eaf-455f-b3e6-431d58f6608c"
+}
+```
+
+### GET /instructor/sessions/{sessionId}/qr/current
+
+Response data:
+
+```json
+{
+  "sessionId": 18,
+  "qrPayload": "opaque-token-or-url",
+  "issuedAt": "2026-07-12T01:04:00Z",
+  "expiresAt": "2026-07-12T01:04:30Z"
 }
 ```
 
@@ -163,6 +199,9 @@ Response data:
 | GET | `/student/classes` | Student | Enrolled classes |
 | GET | `/student/attendance` | Student | Personal attendance history |
 | POST | `/student/check-in` | Student | Check in to active session |
+| POST | `/student/remote-sessions/{sessionId}/join` | Student | Join active remote verification flow |
+| POST | `/student/remote-sessions/{sessionId}/heartbeat` | Student | Send remote presence heartbeat |
+| POST | `/student/remote-sessions/{sessionId}/prompts/{promptId}/response` | Student | Submit verification prompt response |
 
 ### POST /student/check-in
 
@@ -171,7 +210,16 @@ Request:
 ```json
 {
   "sessionCode": "6d14501b-5eaf-455f-b3e6-431d58f6608c",
-  "qrToken": "scan-derived-token"
+  "checkInMode": "onsite_qr",
+  "qrToken": "scan-derived-token",
+  "verificationContext": {
+    "networkFingerprint": "campus-wifi-fp-01",
+    "location": {
+      "lat": 14.5995,
+      "lng": 120.9842,
+      "accuracyMeters": 35
+    }
+  }
 }
 ```
 
@@ -190,6 +238,9 @@ Domain failures:
 - Duplicate check-in -> `409 DUPLICATE_CHECKIN`
 - Session closed/invalid window -> `409 SESSION_NOT_ACTIVE`
 - Student not enrolled -> `403 NOT_ENROLLED`
+- QR token stale -> `409 QR_TOKEN_EXPIRED`
+- On-site policy mismatch -> `403 NETWORK_POLICY_FAILED`
+- Remote verification failed -> `403 PRESENCE_VERIFICATION_FAILED`
 
 ## 8. Reports Module
 
@@ -255,3 +306,59 @@ Paginated response data shape:
 - Server clock is the source of truth for attendance timestamps.
 - Manual attendance modifications require a non-empty reason.
 - Attendance insert flow must be idempotent by `(session_id, enrollment_id)` uniqueness.
+
+## 12. Phase 4 Hybrid Attendance Endpoint Tasks and Acceptance Criteria
+
+### Task 1: Session bootstrap and policy lock
+
+Endpoints:
+- `POST /instructor/classes/{classId}/sessions`
+
+Acceptance criteria:
+- Session is created with immutable verification policy snapshot for that run.
+- Response contains session code, QR rotation interval, and remote join URL.
+- Invalid policy combinations return `422 VALIDATION_ERROR`.
+
+### Task 2: Dynamic QR issuance and validation
+
+Endpoints:
+- `GET /instructor/sessions/{sessionId}/qr/current`
+- `POST /student/check-in`
+
+Acceptance criteria:
+- QR payload expires at configured rotation interval.
+- Replayed or expired QR payload returns `409 QR_TOKEN_EXPIRED`.
+- Successful on-site check-in is idempotent per session+enrollment.
+
+### Task 3: Remote participation verification
+
+Endpoints:
+- `POST /student/remote-sessions/{sessionId}/join`
+- `POST /student/remote-sessions/{sessionId}/heartbeat`
+- `POST /student/remote-sessions/{sessionId}/prompts/{promptId}/response`
+
+Acceptance criteria:
+- Student must satisfy minimum connected duration before final status becomes `present`.
+- Missed prompt threshold transitions status to `late` or `absent` by policy.
+- Prompt timeout returns `409 PROMPT_EXPIRED` and is logged as verification failure event.
+
+### Task 4: Session close and classification
+
+Endpoints:
+- `POST /instructor/sessions/{sessionId}/close`
+- `GET /instructor/sessions/{sessionId}/attendance`
+
+Acceptance criteria:
+- Session auto-closes when attendance window ends even without manual action.
+- Students not checked in are classified according to policy (`late`/`absent`).
+- Manual close produces deterministic final counts for present/late/absent/excused.
+
+### Task 5: Verification audit visibility
+
+Endpoints:
+- `GET /instructor/sessions/{sessionId}/verification-events`
+
+Acceptance criteria:
+- Instructor can view timestamped verification events (join, heartbeat, prompt outcome, policy failure).
+- Events are append-only and linked to actor/session identifiers.
+- Dashboard can poll this endpoint for near real-time monitoring without duplicate event creation.
